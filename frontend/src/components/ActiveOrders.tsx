@@ -8,12 +8,15 @@ export default function ActiveOrders() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    // Use WebSocket URL - in dev, Vite proxy handles /api, but WebSocket needs direct connection
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsHost = import.meta.env.DEV 
-      ? `${window.location.hostname}:3000`  // Direct connection in dev
-      : window.location.host  // Use same host in production
-    const wsUrl = `${protocol}//${wsHost}/api/orders/active/stream`
+    // Determine WebSocket URL based on environment
+    const getWebSocketUrl = () => {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
+      const wsProtocol = apiUrl.startsWith('https') ? 'wss' : 'ws'
+      const wsBase = apiUrl.replace('http://', '').replace('https://', '').replace('/api', '')
+      return `${wsProtocol}://${wsBase}/api/orders/active/stream`
+    }
+    
+    const wsUrl = getWebSocketUrl()
     const ws = new WebSocket(wsUrl)
 
     ws.onopen = () => {

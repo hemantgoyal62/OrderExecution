@@ -1,15 +1,39 @@
 import { Pool } from "pg";
 
-export const pgPool = new Pool({
-  host: process.env.DB_HOST || "localhost",
-  port: parseInt(process.env.DB_PORT || "5432"),
-  database: process.env.DB_NAME || "order_execution",
-  user: process.env.DB_USER || "postgres",
-  password: process.env.DB_PASSWORD || "postgres",
-  max: 20, // Maximum number of clients in the pool
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000,
-});
+const getDbConfig = () => {
+  // Railway/Render provide DATABASE_URL
+  if (process.env.DATABASE_URL) {
+    // Cloud databases (Render, Railway, etc.) require SSL
+    // Check if it's a cloud database by looking for common patterns
+    const isCloudDatabase = process.env.DATABASE_URL.includes('.render.com') || 
+                           process.env.DATABASE_URL.includes('.railway.app') ||
+                           process.env.DATABASE_URL.includes('amazonaws.com') ||
+                           process.env.NODE_ENV === 'production';
+    
+    return {
+      connectionString: process.env.DATABASE_URL,
+      ssl: isCloudDatabase ? { rejectUnauthorized: false } : false,
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    };
+  }
+
+  // Fallback to individual env vars
+  return {
+    host: process.env.DB_HOST || "localhost",
+    port: parseInt(process.env.DB_PORT || "5432"),
+    database: process.env.DB_NAME || "order_execution",
+    user: process.env.DB_USER || "postgres",
+    password: process.env.DB_PASSWORD || "postgres",
+    max: 20, // Maximum number of clients in the pool
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 2000,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+  };
+};
+
+export const pgPool = new Pool(getDbConfig());
 
 // Test connection on startup
 pgPool.on("connect", () => {

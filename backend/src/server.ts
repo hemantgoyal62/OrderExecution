@@ -13,10 +13,13 @@ import { v4 as uuid } from "uuid";
 //   });
 // }, 2000);
 
+const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+
 const start = async () => {
   try {
-    await app.listen({ port: 3000 });
-    console.log("🚀 Server running on http://localhost:3000");
+    await app.listen({ port: Number(PORT), host: HOST });
+    console.log(`🚀 Server running on http://${HOST}:${PORT}`);
   } catch (err) {
     app.log.error(err);
     process.exit(1);

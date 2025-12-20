@@ -737,25 +737,22 @@ export DB_PASSWORD=your-db-password
 ### 4. Start Production Server
 
 ```bash
-cd backend
+# Build Frontend
+cd frontend
+npm run build
+
+# Build Backend
+cd ../backend
+npm run build
+
+# Set Environment Variables
+export NODE_ENV=production
+export PORT=3000
+export DATABASE_URL=your-database-url
+export REDIS_URL=your-redis-url
+
+# Start Server
 npm start
-```
-
-The backend will:
-- Serve the frontend static files from `frontend/dist/`
-- Run on port 3000 (or PORT environment variable)
-- Handle both API requests and frontend routes
-
-### 5. Process Management (Recommended)
-
-Use PM2 or similar for process management:
-
-```bash
-npm install -g pm2
-cd backend
-pm2 start dist/server.js --name order-engine
-pm2 save
-pm2 startup
 ```
 
 ---

@@ -4,9 +4,12 @@ import Dashboard from './pages/Dashboard'
 import OrderHistory from './pages/OrderHistory'
 import OrderDetails from './pages/OrderDetails'
 
+// Get base path from Vite config (for GitHub Pages support)
+const basename = import.meta.env.BASE_URL || '/'
+
 function App() {
   return (
-    <Router>
+    <Router basename={basename}>
       <Layout>
         <Routes>
           <Route path="/" element={<Dashboard />} />

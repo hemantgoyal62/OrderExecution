@@ -25,7 +25,15 @@ export default function OrderStatus({ orderId: propOrderId }: OrderStatusProps =
       .finally(() => setLoading(false))
 
     // Subscribe to WebSocket updates
-    const wsUrl = `ws://${window.location.hostname}:3000/api/orders/status/${orderId}`
+    // Determine WebSocket URL based on environment
+    const getWebSocketUrl = () => {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
+      const wsProtocol = apiUrl.startsWith('https') ? 'wss' : 'ws'
+      const wsBase = apiUrl.replace('http://', '').replace('https://', '').replace('/api', '')
+      return `${wsProtocol}://${wsBase}/api/orders/status/${orderId}`
+    }
+    
+    const wsUrl = getWebSocketUrl()
     wsService.connect(orderId, wsUrl)
 
     const unsubscribe = wsService.subscribe(orderId, (update) => {
