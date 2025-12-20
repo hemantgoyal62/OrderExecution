@@ -67,25 +67,62 @@ export async function orderController(app: FastifyInstance) {
         // Generate orderId
         const orderId = uuid();
 
-        // Store order temporarily until WebSocket connects
-        // Include orderType in stored order
+        // Prepare order data
+        const orderData = {
+          orderId,
+          orderType: orderType,
+          ...body
+        };
+
+        // Persist order to database immediately
+        createOrder(orderData).catch(err => {
+          console.error(`Failed to persist order ${orderId} to database:`, err);
+          // Continue anyway - don't block order execution
+        });
+
+        // Queue the order immediately (don't wait for WebSocket)
+        try {
+          const job = await orderQueue.add("execute-order", orderData);
+          console.log(`✅ Order ${orderId} added to queue immediately - Job ID: ${job.id}`);
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          console.error(`❌ Failed to queue order ${orderId}:`, errorMessage);
+          console.error("Error details:", err);
+          console.error("Order data:", JSON.stringify(orderData, null, 2));
+          
+          // Return error response
+          return reply.code(500).send({
+            error: "Failed to queue order",
+            message: errorMessage,
+            orderId
+          });
+        }
+
+        // Store order for WebSocket connection (optional - for status updates)
+        // This allows WebSocket to connect later and still get updates
         const orderWithType = { ...body, orderType };
         pendingOrders.set(orderId, orderWithType);
-        console.log(`📦 Stored pending order ${orderId} (type: ${orderType}), waiting for WebSocket connection`);
-
+        
         // Clean up after 30 seconds if WebSocket never connects
         setTimeout(() => {
           if (pendingOrders.has(orderId)) {
-            console.warn(`⚠️ Order ${orderId} expired - WebSocket never connected`);
+            console.log(`ℹ️ Order ${orderId} - WebSocket never connected, but order is already queued`);
             pendingOrders.delete(orderId);
           }
         }, 30000);
+
+        // Determine WebSocket protocol (ws:// or wss://)
+        const protocol = request.headers['x-forwarded-proto'] === 'https' || 
+                        request.headers.host?.includes('render.com') || 
+                        request.headers.host?.includes('onrender.com')
+                        ? 'wss' : 'ws';
+        const wsUrl = `${protocol}://${request.headers.host}/api/orders/status/${orderId}`;
 
         // Return orderId immediately with WebSocket URL for status streaming
         return reply.code(200).send({
           orderId,
           status: "pending",
-          wsUrl: `ws://${request.headers.host}/api/orders/status/${orderId}`
+          wsUrl: wsUrl
         });
       } catch (err) {
         return reply.code(400).send({
@@ -124,42 +161,26 @@ export async function orderController(app: FastifyInstance) {
       console.log(`📋 Registered WebSocket for orderId: ${orderId}`);
 
       // Check if we have a pending order for this orderId
+      // Note: Order is already queued when created, this is just for WebSocket status updates
       const pendingOrder = pendingOrders.get(orderId);
       if (pendingOrder) {
-        console.log(`✅ Found pending order ${orderId}, queuing now`);
+        console.log(`✅ WebSocket connected for order ${orderId} (order already queued)`);
         pendingOrders.delete(orderId);
 
-        // Send initial pending status
-        socket.send(JSON.stringify({ orderId, status: "pending" }));
-
-        // Now queue the order (WebSocket is ready to receive updates)
-        // Ensure orderType is set (default to "market" if not specified)
-        const orderData = {
-          orderId,
-          orderType: pendingOrder.orderType || "market",
-          ...pendingOrder
-        };
-        
-        // Persist order to database
-        createOrder(orderData).catch(err => {
-          console.error(`Failed to persist order ${orderId} to database:`, err);
-          // Continue anyway - don't block order execution
-        });
-        
-        // Add order to queue with better error handling
+        // Send current order status from database
         try {
-          const job = await orderQueue.add("execute-order", orderData);
-          console.log(`✅ Order ${orderId} added to queue - Job ID: ${job.id}`);
+          const orderData = await getOrderById(orderId);
+          if (orderData) {
+            socket.send(JSON.stringify({ 
+              orderId, 
+              ...orderData
+            }));
+          } else {
+            socket.send(JSON.stringify({ orderId, status: "pending" }));
+          }
         } catch (err) {
-          const errorMessage = err instanceof Error ? err.message : String(err);
-          console.error(`❌ Failed to queue order ${orderId}:`, errorMessage);
-          console.error("Error details:", err);
-          console.error("Order data:", JSON.stringify(orderData, null, 2));
-          socket.send(JSON.stringify({ 
-            orderId, 
-            status: "failed", 
-            error: `Failed to queue order: ${errorMessage}` 
-          }));
+          console.error(`Failed to fetch order ${orderId} status:`, err);
+          socket.send(JSON.stringify({ orderId, status: "pending" }));
         }
       } else {
         console.log(`⚠️ No pending order found for ${orderId} - may have expired or already processed`);
@@ -360,6 +381,7 @@ function setupSocketHandlers(socket: any) {
       wsManager.add(orderId, socket);
 
       // Ensure orderType is set (default to "market")
+      console.log("🔍 Order data:", body);
       const orderData = {
         orderId,
         orderType: body.orderType || "market",
