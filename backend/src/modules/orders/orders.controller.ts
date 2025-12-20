@@ -112,10 +112,7 @@ export async function orderController(app: FastifyInstance) {
         }, 30000);
 
         // Determine WebSocket protocol (ws:// or wss://)
-        const protocol = request.headers['x-forwarded-proto'] === 'https' || 
-                        request.headers.host?.includes('render.com') || 
-                        request.headers.host?.includes('onrender.com')
-                        ? 'wss' : 'ws';
+        const protocol = request.headers['x-forwarded-proto'] === 'https' ? 'wss' : 'ws';
         const wsUrl = `${protocol}://${request.headers.host}/api/orders/status/${orderId}`;
 
         // Return orderId immediately with WebSocket URL for status streaming
