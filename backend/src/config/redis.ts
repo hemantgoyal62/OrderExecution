@@ -46,3 +46,39 @@ const getRedisConfig = () => {
 };
 
 export const redis = new Redis(getRedisConfig());
+
+// Add connection event handlers for debugging
+redis.on("connect", () => {
+  console.log("🟢 Redis: Connecting...");
+});
+
+redis.on("ready", () => {
+  console.log("✅ Redis: Connected and ready");
+});
+
+redis.on("error", (err) => {
+  console.error("❌ Redis: Connection error:", err.message);
+  console.error("Redis config:", {
+    host: getRedisConfig().host,
+    port: getRedisConfig().port,
+    hasPassword: !!getRedisConfig().password,
+    hasTLS: !!(getRedisConfig() as any).tls
+  });
+});
+
+redis.on("close", () => {
+  console.log("🔴 Redis: Connection closed");
+});
+
+redis.on("reconnecting", (delay: number) => {
+  console.log(`🟡 Redis: Reconnecting in ${delay}ms...`);
+});
+
+// Verify connection on startup
+redis.ping()
+  .then(() => {
+    console.log("✅ Redis: Ping successful - connection verified");
+  })
+  .catch((err) => {
+    console.error("❌ Redis: Ping failed - connection not working:", err.message);
+  });

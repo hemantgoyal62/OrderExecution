@@ -1,4 +1,3 @@
-console.log("Loaded order worker");
 import { Worker, Job } from "bullmq";
 import { redis } from "../../config/redis";
 import { log } from "../../utils/logger";
@@ -224,3 +223,7 @@ orderWorker.on("failed", (job) => {
 orderWorker.on("error", (err: Error) => {
   log.error(`❌ Worker error: ${err?.message || 'Unknown error'}`);
 });
+
+// Log worker initialization
+log.info("✅ BullMQ Worker initialized and ready to process orders");
+console.log("✅ Order Worker: Started and listening for jobs");

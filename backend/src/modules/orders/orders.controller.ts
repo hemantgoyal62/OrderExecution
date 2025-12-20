@@ -146,14 +146,21 @@ export async function orderController(app: FastifyInstance) {
           // Continue anyway - don't block order execution
         });
         
-        orderQueue.add("execute-order", orderData).catch(err => {
-          console.error(`Failed to queue order ${orderId}:`, err);
+        // Add order to queue with better error handling
+        try {
+          const job = await orderQueue.add("execute-order", orderData);
+          console.log(`✅ Order ${orderId} added to queue - Job ID: ${job.id}`);
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          console.error(`❌ Failed to queue order ${orderId}:`, errorMessage);
+          console.error("Error details:", err);
+          console.error("Order data:", JSON.stringify(orderData, null, 2));
           socket.send(JSON.stringify({ 
             orderId, 
             status: "failed", 
-            error: "Failed to queue order" 
+            error: `Failed to queue order: ${errorMessage}` 
           }));
-        });
+        }
       } else {
         console.log(`⚠️ No pending order found for ${orderId} - may have expired or already processed`);
         // Still register the socket in case order is already processing
@@ -359,7 +366,18 @@ function setupSocketHandlers(socket: any) {
         ...body
       };
 
-      await orderQueue.add("execute-order", orderData);
+      // Add order to queue with better error handling
+      try {
+        const job = await orderQueue.add("execute-order", orderData);
+        console.log(`✅ Order ${orderId} added to queue (legacy endpoint) - Job ID: ${job.id}`);
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err);
+        console.error(`❌ Failed to queue order ${orderId} (legacy endpoint):`, errorMessage);
+        console.error("Error details:", err);
+        socket.send(
+          JSON.stringify({ status: "failed", error: `Failed to queue order: ${errorMessage}` })
+        );
+      }
     } catch (err) {
       socket.send(
         JSON.stringify({ status: "failed", error: "Invalid order payload" })
